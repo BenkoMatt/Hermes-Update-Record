@@ -5,6 +5,99 @@ host. See [`README.md`](./README.md) for format and privacy policy.
 
 ---
 
+### 2026-10-26 09:00 — Release Watcher: v0.22.3/.4/.5 shipped since install; two same-day `hermes update` attempts failed `channel_unresolved` (missing release objects in the partial clone), now unblocked by a tag fetch
+
+**Status:** Monitoring only. No upgrade performed (policy: updates need Matt).
+
+**Monitor fire:** `latest=v0.22.2` → `latest=v0.22.5`, `installed=v0.22.2`.
+`behind=0` is the script's stable-channel pin (HEAD is detached exactly at tag
+`v0.22.2`; `HEAD..@{u}` is undefined), NOT a distance measurement. Real distance
+`v0.22.2...v0.22.5` per GitHub compare: **3,291 commits ahead**.
+
+**Releases:**
+- **v0.22.3** (published 10/21 08:20 EDT; ~620 PRs, 2,911 non-merge commits,
+  4,206 files, +360,278/−64,308). Relevant here: MCP `notifications/progress`
+  streamed as live `tool.progress` events; plugin-declared OAuth clients;
+  `hermes plugins update` offering every available update; `post_compaction`
+  plugin hook; capabilities catalog; `sessions.auto_prune` back to **opt-in**
+  with a one-time low-disk prompt (`/autoprune on|off|later|status`); big plugin
+  catalog growth. Full curated notes are deferred to v0.23.0 by design.
+- **v0.22.4** (10/21 14:49 EDT; 13 PRs). Small: plugin installs with no deps
+  skip the consent prompt; approval-mode chip follows the active profile.
+  Catalog: **bubblewrap** (bwrap terminal backend on Linux), Singularity,
+  mcp-serve, agent-importers, inbox, workflow-record.
+- **v0.22.5** (10/23 01:28 EDT; 81 PRs, 231 non-merge commits, 804 files,
+  +35,212/−17,885, commit `bf0203a794a`). Relevant here: **pluggable delegation
+  backends** (`delegation.backend`, per-backend settings under
+  `delegation.backends.<name>`, per-task route fields incl. `service_tier`,
+  switchable per session; the old built-in strategy becomes the bundled
+  `plugins/delegation/default` backend); `hermes mcp serve` and the Singularity
+  backend **leave core for plugins**; declared per-tool MCP costs +
+  per-chat `spend_limit`; `hermes update` now **holds** a stable release it
+  would refuse instead of offering it; **`hermes update` recovers paused
+  gateways after a damaged `.git`**; dependency security bumps (Pillow 13).
+
+**Critical operational finding — the install is currently update-blocked, and the
+block is now cleared.** Two `hermes update` runs fired today (08:30 and 08:57 EDT)
+and both ended `outcome: failed`, `stop_class: channel_unresolved`
+(`/root/.hermes/logs/update_receipts/update_20261026_*.json`). `update.log`
+lines 1961/1968 show the cause verbatim:
+
+```
+✗ Could not resolve the stable source channel: Command
+['git','merge-base','--is-ancestor','bf0203a794a0…','d923a5eb487a…']
+timed out after 10 seconds. No update was applied.
+```
+
+Diagnosis: this is the documented 10/15 timeout, but **deterministic rather than
+a race**. The v0.22.5 tag commit did not exist in the checkout's object store
+(`blob:none` partial clone, 720.70 MiB pack, 0 loose objects); probing an absent
+object makes `merge-base --is-ancestor` walk the whole multi-pack store, which
+cannot finish inside the hard 10 s cap. Every retry would have failed identically
+until the release objects landed locally.
+
+Unblocked at 09:01 EDT: the monitor's own tag refresh pulled v0.22.3/.4/.5
+(`.git/FETCH_HEAD` 09:01). The same probe now answers in **0.03 s** (exit 1 =
+"not an ancestor", i.e. not a downgrade). So the stable channel should resolve on
+the next attempt. Do not report this as a corrupted repo — v0.22.5 ships the fix
+for it ("an ancestry probe git never answered does not refuse the update" —
+silence becomes an unknown relation decided by the GitHub comparison; plus the
+tags-only refresh now gives up after 30 s, not 15 minutes). Chicken-and-egg: the
+fix lives inside the release the failure was blocking, hence the manual unblock.
+
+**Verified read-only this run:**
+- Local source patches intact — `hermes_cli/profiles.py:391`
+  (`stripped == _get_default_hermes_home().name`) and
+  `hermes_cli/web_server_chat.py:198` (loopback CORS comment); `git status`
+  shows exactly those two files modified. The updater auto-stash/restores them.
+- No gateway restart debt: gateway PID 592796 (started 10/20 09:17) runs code
+  `d923a5eb` = v0.22.2 = the tree on disk. (Contrast the 10/19 entry.)
+- Dashboard is `hermes-dashboard.service` = **active/systemd**, PID 2279814, but
+  the update plan classifies it `supervisor: manual-serve` / `restart_via:
+  respawn-argv` with `code_sha: null`. That misclassification is exactly
+  `fix(update): classify a systemd-owned serve/dashboard as systemd, not
+  manual-serve` in v0.22.5, and until then it leaves a permanent
+  `⚠ dashboard [daily] pid 2279814: manual restart still pending` line on every
+  CLI invocation (`hermes_cli/update_serve_obligations.py:104`). Cosmetic today;
+  verify it clears after the update.
+- Disk: 79% used, **32 GiB free**; `state.db` 1.2 GB (+365 MB
+  `state.db.recovered-1429` from 9/1). Above the new low-disk prompt thresholds
+  (<2 GiB free, or <10% free with <20 GiB left), and `sessions.auto_prune: false`
+  is explicitly pinned in config.yaml, so no auto-prune question can fire.
+- `plugins.disabled: []` → the bundled `plugins/delegation/default` backend will
+  load normally after the update; no isolation conflict.
+
+**Skills identified for patching after any update:** `autonomous-ai-agents/hermes-agent`
+(line 135 documents `hermes mcp serve`, which moves to a plugin),
+`devops/security-audit/references/command-inventory.md`, and the delegation-tier
+notes in `devops/hermes-environment-setup` +
+`subagent-reliability/references/429-wave-playbook.md` (the
+`tools/delegate_tool_config.py` per-spawn effort read is superseded by
+`delegation.backend` routes, and an unknown `reasoning_effort` on a backend
+route is now a tool error).
+
+---
+
 ### 2026-10-19 09:12 — Release Watcher: v0.22.0/.1/.2 shipped Oct 13–15 and were installed by desktop-driven `hermes update` runs; current state verified (stable, 0 behind); monitor `behind` semantics patched for the tagged-release channel
 
 **Status:** Monitoring only — no watcher-driven upgrade (policy unchanged; updates need Matt).
