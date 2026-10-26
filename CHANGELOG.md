@@ -65,6 +65,30 @@ silence becomes an unknown relation decided by the GitHub comparison; plus the
 tags-only refresh now gives up after 30 s, not 15 minutes). Chicken-and-egg: the
 fix lives inside the release the failure was blocking, hence the manual unblock.
 
+**Addendum 09:06 EDT (second watcher fire, same values) — the CORS patch will NOT
+survive the update as-is: re-port is staged.** Verified by dry-running the local
+working-tree diff against `origin/main` (`daec3cd4c6`) in scratch:
+- `hermes_cli/profiles.py` hunk **applies** (succeeds at line 386, offset +3) —
+  the desktop `.hermes` profile fix is still absent upstream and still portable.
+- `hermes_cli/web_server_chat.py` **both hunks FAIL**. The v0.22.3-window
+  refactor moved the WS Host/Origin guard out of that file:
+  `_ws_host_origin_reason` is now a 6-line wrapper over
+  `hermes_cli/web_server_boundary.ws_host_origin_reason` (new module, guard body
+  at lines 197–223). The new body is byte-for-byte the old logic with **no
+  loopback-Origin acceptance**, so the desktop-renderer fix is still required —
+  it just has to land in the new module.
+- Staged, dry-run-verified replacement patch:
+  `/root/repos/Hermes-Update-Record/patches/loopback-ws-origin-web_server_boundary.patch`
+  (1 hunk, `-p1`, no offset, applies + AST-parses against upstream). Apply it
+  *after* `hermes update`, from `/usr/local/lib/hermes-agent`, then restart the
+  dashboard so the old process stops serving the unpatched guard.
+- Consequence for procedure: the updater's auto-stash restore will leave the old
+  `web_server_chat.py` hunk unapplied (silently, or as a stash conflict). Budget
+  for this instead of assuming "patches intact" — the AGENTS.md verification grep
+  (`Loopback origins match the REST CORS posture` in `web_server_chat.py`) will
+  now fail even when everything is correct, and must be pointed at
+  `web_server_boundary.py`.
+
 **Verified read-only this run:**
 - Local source patches intact — `hermes_cli/profiles.py:391`
   (`stripped == _get_default_hermes_home().name`) and

@@ -1,0 +1,27 @@
+Re-port of the loopback WS-Origin acceptance to the module the guard moved into.
+
+v0.22.3+ refactor: hermes_cli/web_server_chat._ws_host_origin_reason became a thin
+wrapper over hermes_cli/web_server_boundary.ws_host_origin_reason. Verified
+2026-10-26 against origin/main @ daec3cd4c6: the old web_server_chat.py patch
+fails BOTH hunks (code moved), and upstream's new ws_host_origin_reason still
+rejects http://127.0.0.1:<port> origins, so the desktop-renderer fix is still
+required.
+
+Apply after `hermes update`, from /usr/local/lib/hermes-agent:
+    patch -p1 --dry-run < this-file
+    patch -p1          < this-file
+
+--- a/hermes_cli/web_server_boundary.py
++++ b/hermes_cli/web_server_boundary.py
+@@ -219,5 +219,11 @@
+     if parsed is not None and parsed.scheme not in {"http", "https"}:
+         return None
+     if parsed is None or not parsed.netloc or not _is_accepted_host(parsed.netloc, bound_host, trusted_public_hosts):
++        # Loopback origins match the REST CORS posture (web_server.py allow_origin_regex):
++        # the Electron desktop renderer dials from its local dev-server origin
++        # (http://127.0.0.1:<port>) even when the dashboard is remote. The
++        # credential check below remains the real auth boundary.
++        if parsed is not None and parsed.hostname and parsed.hostname.lower() in {"localhost", "127.0.0.1", "::1"}:
++            return None
+         return f"origin_mismatch origin={origin} bound={bound_host}"
+     return None
