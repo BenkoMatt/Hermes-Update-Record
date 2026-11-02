@@ -5,6 +5,76 @@ host. See [`README.md`](./README.md) for format and privacy policy.
 
 ---
 
+### 2026-11-02 09:05 — Release Watcher: install caught up to v0.22.5 (10/26 night); the updater parked both local patches instead of restoring them — re-applied, CORS hunk re-ported to `web_server_boundary.py`
+
+**Status:** Monitoring + patch recovery performed. No new release; no `hermes update` run.
+
+**Monitor fire:** `latest=v0.22.5 installed=v0.22.2 behind=0` →
+`latest=v0.22.5 installed=v0.22.5 behind=0`. Nothing shipped since v0.22.5
+(10/23 01:28 EDT) — `gh release list` shows v0.22.5 as Latest, and
+`HEAD..@{u}` is empty (HEAD is detached exactly at the tag, so `behind=0`
+here is a pin, not a distance; the real check is HEAD == `bf0203a794a` =
+the v0.22.5 tag commit, confirmed via `git describe --tags`).
+
+**The upgrade happened 10/26 19:22 EDT** (reflog: `checkout: moving from
+d923a5eb487a to bf0203a794a`). Receipt
+`update_20261026_232212_4046194_ff6596b4c5034eb082f833df9921ed60.json`
+records `outcome: "interrupted"`, `pre_update.version: 0.22.2`, and one step:
+
+```
+{"name": "local_changes_stash", "ok": false,
+ "detail": "parked: 57c2e3394401f69308662653c28e8c36dd19f00b (restore hit conflicts)"}
+```
+
+So the 10/26 addendum's prediction landed exactly: the stale
+`web_server_chat.py` hunks conflicted, the auto-stash **parked** the working
+tree instead of restoring it, and the tree came out clean — meaning **both**
+local fixes were absent from the running code from 10/26 19:22 until this run.
+They were sitting intact in `stash@{0}`
+(`hermes-update-autostash-20261026-232216`, 2 files, +20/−2, 4 patch markers).
+
+**Action taken this run (patch recovery, per the 10/26 staging plan):**
+1. `git apply --include=hermes_cli/profiles.py` of `stash@{0}` → the desktop
+   `.hermes` normalization hunk is back at `hermes_cli/profiles.py:392`
+   (`if stripped == _get_default_hermes_home().name: return "default"`).
+2. `patch -p1 < patches/loopback-ws-origin-web_server_boundary.patch` → hunk #1
+   at `web_server_boundary.py:214` (offset −5, as dry-run predicted). `.orig`
+   backup removed; tree shows exactly the two intended modifications.
+3. Verified: `py_compile` clean on both files; behaviour probe
+   `normalize_profile_name('.hermes')` now returns `default` → `validate_profile_name`
+   passes (**before today: `INVALID: '.hermes' is not a valid profile name`**).
+   `git status --porcelain` = `M hermes_cli/profiles.py`, `M hermes_cli/web_server_boundary.py`.
+
+**Restart debt (needs Matt — deliberately not done from a cron run):**
+`hermes-dashboard.service` is active, PID 926294, up since 10/28 11:40 EDT,
+serving `--host 100.115.26.73 --port 9119 --insecure --open-profile daily`
+(Tailscale bind + flag intact). It imported the guard module **before** today's
+patch, so the loopback WS-Origin acceptance is on disk but not in the live
+process → one dashboard restart (not a gateway restart) is required to arm it.
+Gateway PID 926443 (same 10/28 boot) is unaffected by either file.
+
+**Severity assessment — no live breakage observed despite 7 days unpatched:**
+- Desktop: the newest `profile_name='.hermes'` session (started 10/31 18:18,
+  `source=desktop`, 99 messages) ran a context compaction on 10/31 23:38 with
+  zero `does not exist` / `agent init failed` text in its transcript; the
+  crash log (`profiles/daily/logs/tui_gateway_crash.log`) has not been written
+  since 10/13. So the resolver path the desktop actually uses tolerated the
+  unpatched tree — the fix stays re-applied as insurance, not because it was
+  actively on fire.
+- WS Origin: only bites when a remote dashboard + local Electron renderer pair
+  presents `http://127.0.0.1:<port>` as Origin; nothing in the last 7 days shows
+  that handshake failing.
+
+**Doc fix:** `/root/.hermes/AGENTS.md` post-update check now greps
+`web_server_boundary.py` for the loopback marker (the old `web_server_chat.py`
+path false-alarms since the v0.22.3 refactor) and documents the
+`parked (restore hit conflicts)` failure mode + the recovery commands.
+
+**Housekeeping note:** `stash@{0}` was left in place (not dropped) — it is the
+provenance copy for both hunks and costs nothing.
+
+---
+
 ### 2026-10-26 09:00 — Release Watcher: v0.22.3/.4/.5 shipped since install; two same-day `hermes update` attempts failed `channel_unresolved` (missing release objects in the partial clone), now unblocked by a tag fetch
 
 **Status:** Monitoring only. No upgrade performed (policy: updates need Matt).
