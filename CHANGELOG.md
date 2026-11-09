@@ -5,6 +5,96 @@ host. See [`README.md`](./README.md) for format and privacy policy.
 
 ---
 
+### 2026-11-09 09:00 — Release Watcher: v0.23.0 "The Hearth Release" landed and is already installed (11/06 09:22 EST, v0.22.7 → v0.23.0); both local patches auto-restored; post-update chores outstanding
+
+**Status:** Digest only. No `hermes update` run at this fire — the upgrade
+predates it by three days. No gateway/dashboard restart performed.
+
+**Monitor fire:** `latest=v0.22.5 installed=v0.22.5 behind=0` →
+`latest=v0.23.0 installed=v0.23.0 behind=0`. `gh release list` confirms
+v0.23.0 as Latest (published 2026-11-05 21:32 UTC, tag commit `2bd378ed1b8`).
+
+**The upgrade happened 2026-11-06 09:22:34 EDT** (reflog: `checkout: moving
+from b200f5bc60e3 to 2bd378ed1b8d`). `/root/.hermes/logs/update.log:2389`:
+`✓ Update complete! (v0.22.7 → v0.23.0) [detached @ 2bd378ed1b]`. The same log
+records an earlier interrupted attempt on 11/04 (`last stage: build`) that the
+11/06 run completed. Services: gateway `ActiveEnterTimestamp=Fri 2026-11-06
+09:23:44 EST`, dashboard `09:34:35 EST`; both active at this fire.
+`hermes doctor` shows all 6 profiles on a running gateway at
+`deepseek-v4.1-flash:1017`.
+
+**Local patches survived without intervention this time** — `git status`
+shows exactly `M hermes_cli/profiles.py` and `M hermes_cli/web_server_boundary.py`,
+and both anchor lines grep clean (`stripped == _get_default_hermes_home().name`,
+`Loopback origins match the REST CORS posture`). The update-log
+`local_changes_stash` step reported *restored*, not parked. Dashboard has
+imported the patched boundary module since 11/06 09:34.
+
+**Outstanding post-update chores (none blocking):**
+1. **Storage** — `state.db` is 1.8 GB and the updater flagged the old search
+   index layout (estimated ~60% reclaim). `hermes doctor` repeats it: enable
+   `sessions.auto_prune` and run `hermes sessions optimize-storage` **offline
+   (gateway stopped)**; a 1.8 GB-class WAL also needs `hermes doctor --fix`
+   with the gateway down. Needs a Matt-approved restart window.
+2. **Config drift** — `platform_toolsets.cli` still lists `messaging`, which
+   v0.23.0 no longer ships as a built-in toolset; the update warned
+   `unknown toolset 'messaging' — did you mean 'hermes-cli'?` Drop the entry
+   (25 active / 2 paused cron jobs unaffected).
+3. **Plugin updates** — the new catalog offers updates for `homeassistant`
+   and `honcho` in the default profile; not applied (`hermes plugins update`).
+4. **Stale autostashes** — 4 entries older than 7 days
+   (20260622, 20260904, 20261005, 20261026); review with `git stash show -p`
+   before dropping. stash@{0} is the 10/26 patch stash already re-applied by
+   the 11/02 run.
+5. **Dashboard unit advisory** — still lacks `RestartPreventExitStatus=78`.
+   The suggested `hermes gateway install --system` repair rewrites the unit
+   (would drop `--open-profile default`), so treat as low priority.
+6. **Skill store** — bundled skills dropped 58 → 44 (Word/PowerPoint/Excel
+   merged into `microsoft-office`; no stale office skills on disk here).
+   `sync-skills.py --check` reports 128 differing files across profiles.
+   Two live skills still name removed browser tools: `social-media/reddit-reading`
+   (`browser_navigate` ×2) and `static-site-content-management`
+   (`browser_navigate` + `browser_vision`) — v0.23.0 removed the ten
+   `browser_*` tools in favour of `browser_exec`.
+
+**Upstream drift:** 2,384 commits on `origin/main` since the v0.23.0 tag
+(canary churn — 209 `feat(plugin-catalog)` bumps plus 138
+`fix(gateway|cron|delegation|kanban|skills|providers|models)`). HEAD is
+deliberately pinned at the tag, which is the intended stable posture.
+
+**Addendum (same fire, independent re-verification after the entry above
+was drafted):** the monitor script was re-run and re-parsed `latest=v0.23.0
+installed=v0.23.0 behind=0`; `git describe --tags` = `v0.23.0`, HEAD =
+`2bd378ed1b8`. Patch anchors re-confirmed at `hermes_cli/profiles.py:396`
+and `hermes_cli/web_server_boundary.py:276`, with `git status` still showing
+exactly those two modified files. `hermes-gateway` and `hermes-dashboard`
+both `active` with `NRestarts=0` since 11/06 09:23:44 / 09:34:35 EST; all six
+profile gateways report running. No second ticker: the user-level
+`hermes-gateway-daily.service` is `not-found`/`inactive`, and the daily cron
+store is being refreshed as a mirror of the global store (31 jobs global,
+24 in the daily mirror, both mtime 09:02).
+
+One correction to the line above: the update ran at **09:22 EST** — receipt
+`update_20261106_142207_1378400_223fb63c084f4a348e220c5d8f4718a2.json` is
+stamped in UTC (14:22:07Z), and DST ended 11/01.
+
+**Cron repair performed this fire:** `Skill store drift watch`
+(`90bddc5ecd0f`, created 11/05) had run four times without ever delivering —
+it was created with a bare `deliver=telegram` while `platforms.telegram.
+allowed_chats` is empty, so every run ended `delivery_failed` / "no delivery
+target resolved". Re-pointed with `hermes -p default cron edit 90bddc5ecd0f
+--deliver origin`, which resolved to the concrete origin chat
+`telegram:8849247251` (read back from `jobs.json`). Next fire 11/10 08:15.
+A manual run of `skill-drift-watch.sh` confirms there *was* something to
+report: 128 differing files across profiles, plus two promote-by-hand
+conflicts (`daily: email/tech-radar-digest`, `shared-skills:
+byd-visual-watchdog-ops`).
+
+Also noted, not touched: job `d87304842878` ("Restore Brave search backend
+(Nov 1 reset)") sits in `blocked_config` and has never run.
+
+---
+
 ### 2026-11-02 09:05 — Release Watcher: install caught up to v0.22.5 (10/26 night); the updater parked both local patches instead of restoring them — re-applied, CORS hunk re-ported to `web_server_boundary.py`
 
 **Status:** Monitoring + patch recovery performed. No new release; no `hermes update` run.
