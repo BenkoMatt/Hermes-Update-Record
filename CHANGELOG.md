@@ -5,6 +5,75 @@ host. See [`README.md`](./README.md) for format and privacy policy.
 
 ---
 
+### 2026-11-16 09:00 — Release Watcher: v0.23.1 rollup landed and is already installed (11/10 11:12 EST, v0.23.0 → v0.23.1); update run finished code but was interrupted at the deps stage
+
+**Status:** Digest only. No `hermes update` run at this fire. No gateway/dashboard
+restart performed (a host reboot at 11/15 13:19 EST had already restarted both).
+
+**Monitor fire:** `latest=v0.23.0 installed=v0.23.0 behind=0` → `latest=v0.23.1
+installed=v0.23.1 behind=0`. Release v0.23.1 published 2026-11-10T01:42:15Z
+(19:42 EST 11/09), author teknium1, tag commit `3b4215785882` (committed 11/09
+16:24 PT). It is a patch rollup: **2,578 non-merge commits across 2,781 files
+(+151,690 / −62,595), 618 merged PRs, 409 closed issues**, with curated notes
+deferred to v0.24.0. The one headline fix — and the reason the tag exists — is
+the plugin-catalog size cap raised **2 MiB → 16 MiB** (#151860, fixes #151856):
+since the catalog went live on 11/09 the published `plugin-catalog.json` exceeded
+the client cap, so every `hermes plugins install` silently fell back to the
+catalog shipped with the release.
+
+**The upgrade happened 2026-11-10.** Reflog:
+`checkout: moving from 2bd378ed1b8d to 3b4215785882` at 11:12:27 EST. Run at
+`logs/update.log:2409` (11:09:19) resolved `stable v0.23.1`, autostashed the two
+local patches, cleared 165 stale `__pycache__` dirs, rebuilt TUI and web UI, and
+logged `✓ Code updated!` (11:12). **The run then died at the deps stage** — the
+next attempt (`:2453`, 11:21:47) reports "previous update … interrupted before it
+finished (last stage: deps)" and itself failed at channel resolution with the
+known `git ls-remote --tags` 60 s timeout (`:2459`), so the Python dependency
+refresh was never completed by the updater. Verified this fire: repo venv
+`pip check` → "No broken requirements found"; runtime imports resolve; `hermes
+--version` reports `v0.23.1 (2026.9.24) · stable · local 3b4215785882` on both
+the repo venv (py3.11.15) and the runtime shim (py3.14.9). No visible breakage,
+but the deps stage should be re-run by a clean `hermes update` next window.
+
+**Local patches survived.** `git status` shows exactly
+`M hermes_cli/profiles.py` + `M hermes_cli/web_server_boundary.py`, both anchor
+lines grep clean (`stripped == _get_default_hermes_home().name`,
+`Loopback origins match the REST CORS posture`). Update log confirms
+"Local changes were restored on top of the updated codebase" (not parked).
+
+**Post-update chores — verified clean unless noted:** `~/.hermes/active_profile`
+absent (= default); dashboard ExecStart keeps `--open-profile default`; rogue
+user-level `hermes-gateway-daily` unit not found; cron ticker heartbeat fresh
+(09:00:34); `hermes doctor` shows all 6 profiles on a running gateway at
+`deepseek-v4.1-flash:1017`. Outstanding: `state.db` 2.0 GB (+41 MB WAL) —
+`optimize-storage` still needs a gateway-stopped window.
+
+**New this fire — dead GitHub credential:** `hermes doctor` flags `GITHUB_TOKEN`
+in `/root/.hermes/.env` as expired/revoked, and `gh auth status` reports the
+token in `/root/.config/gh/hosts.yml` invalid. Effects: every `gh` call 401s
+(this watcher's `gh release list` falls back to the unauthenticated
+`api.github.com` path), and **`Work Log GitHub Sync` cron exited 128 at 11/15
+22:00** — almost certainly the same credential. Fix needs Matt:
+`gh auth login -h github.com` (or drop `GITHUB_TOKEN` from `.env` entirely).
+
+**Also spotted (unrelated to the release):** `Skill store drift watch`
+(90bddc5ecd0f) ran fine at 08:15 but its result was not delivered — it targets
+`telegram:8849247251` and the Telegram platform is not enabled on this gateway.
+Repoint with `hermes cron edit 90bddc5ecd0f --deliver <target>`.
+
+**Channel state:** HEAD == `v0.23.1` tag (`describe --tags` clean), so the
+monitor's `behind=0` is correct by design; upstream `main` is +8,071 commits
+(normal for the stable channel — this repo rolls up thousands of commits per
+release). `rc.9-v0.23.2` was tagged 11/16, so the next stable patch is close;
+take it via `hermes update` when it ships.
+
+**Skill patch applied:** `hermes-release-research` 1.2.0 → 1.2.1 — documented
+stable-channel behind semantics (HEAD==tag ⇒ behind 0; RC tags as the signal),
+corrected the stale `--open-profile daily` post-update check to `default`, and
+recorded the dead-`gh` fallback.
+
+---
+
 ### 2026-11-09 09:00 — Release Watcher: v0.23.0 "The Hearth Release" landed and is already installed (11/06 09:22 EST, v0.22.7 → v0.23.0); both local patches auto-restored; post-update chores outstanding
 
 **Status:** Digest only. No `hermes update` run at this fire — the upgrade
