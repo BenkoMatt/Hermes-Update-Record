@@ -5,6 +5,78 @@ host. See [`README.md`](./README.md) for format and privacy policy.
 
 ---
 
+### 2026-11-23 09:00 — Release Watcher: v0.23.2 and v0.23.3 both landed and are already installed (v0.23.1 → v0.23.2 on 11/17, → v0.23.3 on 11/20 06:57 EST); both local patches intact, `gh` credential repaired, storage/plugin chores outstanding
+
+**Status:** Digest only. No `hermes update` run at this fire; no gateway or dashboard
+restart performed.
+
+**Monitor fire:** `latest=v0.23.1 installed=v0.23.1 behind=0` → `latest=v0.23.3
+installed=v0.23.3 behind=0`.
+
+**Releases in the window** (both stub-note rollups — curated notes still deferred to v0.24.0):
+- **v0.23.2**, published 2026-11-16T20:59:18Z (tag commit `ae2a81ccc00e`): 7,918 non-merge
+  commits across 5,211 files (+239,733 / −22,788), 1,989 merged PRs, 940 closed issues.
+  Fleet-relevant items named in the body: durable subagents that survive a gateway
+  restart/crash and can be continued on their own conversation; one prompt-cache clock per
+  session; `hermes fallback check` (verified working here); `hermes update --force` to stop
+  gateways at once instead of draining; per-job cron options (`wrap_response`, `--continuity`);
+  new plugin APIs (`ctx.fork_session`, `ctx.redact_text()`, `ctx.register_idle_task`);
+  compatibility shims across module moves. Security: GHSA-p22p-9ph6-gmrh /
+  CVE-2026-130164 (High) — Bot Desktop `env` allowlisting when running inside a docker/ssh
+  terminal backend (not our posture; landed harmlessly).
+- **v0.23.3**, published 2026-11-20T00:34:38Z (tag commit `caafe5389ae5`): 1,657 non-merge
+  commits across 3,948 files (+222,379 / −96,154), 370 merged PRs, 60 closed issues.
+  Named in the body: prompt-cache lifecycle controller (warm through long tool runs, compact
+  idle chats before the 1h cache expires, `prompt_caching.cache_ttl` default `auto` — Anthropic-only,
+  no effect on ollama-cloud); compaction now archives the tool results it drops; proactive
+  tool-result prune on by default; storage layer split behind a persistence interface with its
+  SQLite backend (this is why both updates told us to rebuild the search index); a large batch
+  of new plugin-catalog entries.
+
+**Upgrade timeline** (`logs/update.log`): 11/17 attempts at 09:13 and 09:20 landed
+`✓ Update complete! (v0.23.1 → v0.23.2)` at `:2561` (`ae2a81ccc0`), but the run itself was
+later reported as "interrupted before it finished (last stage: build)". The 11/20 11:57:46
+run resolved stable **v0.23.3** (`caafe5389ae5`), autostashed and **restored** both local
+patches ("Local changes were restored on top of the updated codebase"), cleared 181 stale
+`__pycache__` dirs, rebuilt TUI and web UI, restarted the paused gateway, logged
+`✓ Update complete! (v0.23.2 → v0.23.3)` at `:2651` and `✓ Restarted hermes-dashboard` at
+`:2660`. Profile configs migrated v53 → v54.
+
+**Verified this fire:** HEAD == `v0.23.3` tag (`git describe` clean) so `behind=0` is correct
+by design. `git status` shows exactly `M hermes_cli/profiles.py` + `M
+hermes_cli/web_server_boundary.py`, anchors grep clean. `~/.hermes/active_profile` absent
+(= default). Gateway PID 1326555 started 11/22 22:31 EST, i.e. running the 11/20 code;
+dashboard ActiveEnter 11/20 12:03 EST (the updater's own restart). All 6 profiles report
+`deepseek-v4.1-flash:1017`; `auxiliary.vision = inkling-2-small` in root + all 6 profile
+configs. Cron ticking (jobs.json 09:01, executions.db 09:00). `hermes fallback check`: 6/6
+nous-portal free fallbacks "ready (static)". **Dead-credential item from 11/16 is closed:**
+`gh auth status` shows a valid token (BenkoMatt, full repo scopes) and `Work Log GitHub
+Sync` last ran ok 11/22 22:00.
+
+**Outstanding (Matt / maintenance window):**
+1. `state.db` is **2.1 GB** — `hermes doctor`'s single issue. `sessions.auto_prune: false`
+   (`config.yaml:561`, retention 90 d). `hermes sessions optimize-storage` (search index
+   layout changed twice) wants a gateway-stopped window; `hermes doctor --fix` can flip
+   auto_prune.
+2. Stale toolset in `platform_toolsets.cli`: `- messaging` in root (`:624`), daily (`:628`)
+   and reviewer (`:594`). `messaging` is no longer a toolset — config validation warns
+   "unknown toolset 'messaging' — did you mean 'hermes-cli'?" and `toolsets.py` has no such
+   key (there is deliberately no agent-callable `send_message`). Delete the line.
+3. Catalog plugin updates pending in every profile: `honcho` (all 6) + `homeassistant`
+   (default/daily/reviewer) → `hermes plugins update`.
+4. Six user-modified bundled skills were kept by the updater. `hermes-agent` is the stale
+   one: local v2.2.0 vs stock 3.3.0 (references restructured, 19 stock vs 12 local). Back up
+   its local-only bits (`scripts/web-ui-check-ports.sh`, `scripts/web-ui-smoke-test-webui.sh`,
+   `templates/web-ui-docker-compose.yml`) then `hermes skills reset hermes-agent`.
+5. Four autostash entries older than 7 days (oldest 2026-06-22) — review/`git stash drop`.
+6. `Skill store drift watch` (90bddc5ecd0f) still `delivery_failed` to `telegram:8849247251`
+   (Telegram not enabled on this gateway) — repoint with `hermes cron edit … --deliver` or delete.
+
+**Skill patch applied:** `hermes-release-research` 1.3.0 → 1.3.1 — replaced the 11/16
+"dead `gh`" guidance with the verified-repaired status (and the `gh auth status` first step).
+
+---
+
 ### 2026-11-16 09:00 — Release Watcher: v0.23.1 rollup landed and is already installed (11/10 11:12 EST, v0.23.0 → v0.23.1); update run finished code but was interrupted at the deps stage
 
 **Status:** Digest only. No `hermes update` run at this fire. No gateway/dashboard
