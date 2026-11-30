@@ -5,6 +5,66 @@ host. See [`README.md`](./README.md) for format and privacy policy.
 
 ---
 
+### 2026-11-30 09:00 — Release Watcher: v0.23.4 and v0.23.5 both landed and are already installed (v0.23.3 → v0.23.5 on 11/28 19:44 EST); parked profile patch re-applied, CORS patch retired on purpose
+
+**Status:** Digest only. No `hermes update` at this fire; no gateway or dashboard restart
+performed.
+
+**Monitor fire:** `latest=v0.23.3 installed=v0.23.3 behind=0` → `latest=v0.23.5
+installed=v0.23.5 behind=0`.
+
+**Releases in the window** (both patch rollups — curated notes still deferred to v0.24.0):
+- **v0.23.4**, published 2026-11-24T08:17:06Z (tag commit `8fc03744473`): 1,122 non-merge
+  commits across 1,316 files (+96,873 / −6,703), 229 merged PRs, 281 closed issues. Named in
+  the body: `hermes gateway migrate --backends` to move an old dashboard/serve backend onto
+  the gateway, `hermes plugins config` for editing plugin settings from the terminal,
+  configurable skill index description length (`skills.index_desc_limit`), and managed-scope
+  config now honored by the security and URL-safety reads (desktop/streaming work in the
+  same window is out of scope for a headless host).
+- **v0.23.5**, published 2026-11-28T03:20:13Z (tag commit `a428f5344f77`): 1,262 non-merge
+  commits across 1,146 files (+57,989 / −5,346), 338 merged PRs, 92 closed issues. Named in
+  the body: a bounded default-plugins preflight before the local gateway starts; new plugin
+  API surfaces (turn origin, session creation, cron scheduling, gateway silence helpers);
+  plugin work now bound to the right profile when a profile is renamed, moved or removed;
+  `read_file` tailing with a negative offset and directory listing; `search_files` saying
+  when a content search is the whole answer; idle gateway chats compacting in the background.
+
+**Upgrade timeline:** receipt `update_20261129_004403…`, outcome **`partial`**, 11/29
+00:44:03Z → 00:49:15Z (19:44–19:49 EST 11/28). Pre `caafe538` (0.23.3) → post `a428f534`
+(0.23.5). The only failed step is `local_changes_stash` — "parked: 57e429ca (restore hit
+conflicts)". Pull, deps, build (TUI + web UI) and restarts all succeeded; gateway restarted
+19:45:45 EST and dashboard 19:49:09 EST; the fleet reports 0.23.5 `current`. A pre-update
+backup was taken; `updates.pre_update_backup` is still configured `off`, so future runs are
+unprotected by default.
+
+**Verified this fire:** HEAD == `v0.23.5` tag commit (`git describe` clean), so `behind=0`
+is correct by design. The working tree shows exactly one modification — the
+`.hermes` → `default` normalization in `normalize_profile_name()` (7 insertions), byte-for-
+byte the same hunk as in the parked stash. The stash's second hunk (the blanket
+loopback-origin allow in `web_server_boundary.py`) is correctly **absent** and must stay
+absent: v0.23.5 scopes origin acceptance through `is_trusted_local_origin()`, and the old
+patch would re-open what upstream now deliberately rejects. `active_profile` is absent
+(= default); the cron store heartbeat is fresh; all six profiles report a running gateway.
+
+**Outstanding (Matt / maintenance window):**
+1. `state.db` is **2.2 GB** — still `hermes doctor`'s single issue. `sessions.auto_prune`
+   is `false`; `hermes sessions optimize-storage` needs a gateway-stopped window (the
+   current on-disk index is on the older layout).
+2. Stale `- messaging` entry in `platform_toolsets.cli` in root (`:624`), daily (`:645`) and
+   reviewer (`:594`) — `messaging` is not a toolset; delete the lines to silence config
+   validation.
+3. Catalog plugin update pending: `homeassistant` (`610da681bc9d` → `f814c83d0709`) in
+   default; `honcho` is current everywhere after the 11/28 refresh.
+4. Five user-modified bundled skills kept by the updater (`blocked-page-recovery`,
+   `hermes-agent`, `himalaya`, `microsoft-office`, `pdf`); `hermes-agent` remains the stale
+   one (local 2.2.0 vs stock 3.3.0) — back up local-only scripts/templates before
+   `hermes skills reset hermes-agent`.
+5. Parked stash `57e429ca` and the older autostash entries are kept as safety copies; the
+   untracked local draft `2026-11-28-v0.23.5.md` records the full 11/28 procedure (kept
+   local — it names the host, which this public record must not).
+
+---
+
 ### 2026-11-23 09:00 — Release Watcher: v0.23.2 and v0.23.3 both landed and are already installed (v0.23.1 → v0.23.2 on 11/17, → v0.23.3 on 11/20 06:57 EST); both local patches intact, `gh` credential repaired, storage/plugin chores outstanding
 
 **Status:** Digest only. No `hermes update` run at this fire; no gateway or dashboard
